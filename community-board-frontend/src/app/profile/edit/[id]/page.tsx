@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { User } from '@/app/types/user';
+import { API_BASE_URL } from '@/app/utils/api';
 
 export default function EditProfile({ params }: { params: { id: string } }) {
   const router = useRouter();
@@ -18,7 +19,7 @@ export default function EditProfile({ params }: { params: { id: string } }) {
     const fetchAllTags = async () => {
       try {
 
-        const res = await fetch('http://127.0.0.1:5000/api/tags');
+        const res = await fetch(`${API_BASE_URL}/tags`);
         if (res.ok) {
           const data = await res.json();
           setAllTags(data);
@@ -34,7 +35,7 @@ export default function EditProfile({ params }: { params: { id: string } }) {
     const fetchUser = async () => {
       try {
         const token = localStorage.getItem('authToken');
-        const res = await fetch(`http://127.0.0.1:5000/api/users/${params.id}`, {
+        const res = await fetch(`${API_BASE_URL}/users/${params.id}`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         if (res.ok) {
@@ -59,7 +60,7 @@ export default function EditProfile({ params }: { params: { id: string } }) {
 
     try {
       const token = localStorage.getItem('authToken');
-      const res = await fetch(`http://127.0.0.1:5000/api/users/${params.id}`, {
+      const res = await fetch(`${API_BASE_URL}/users/${params.id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',

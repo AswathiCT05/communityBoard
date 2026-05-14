@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { User } from '../types/user';
+import { API_BASE_URL } from '../utils/api';
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -19,7 +20,7 @@ export default function ProfilePage() {
       }
 
       try {
-        const res = await fetch('http://127.0.0.1:5000/api/auth/verify', {
+        const res = await fetch(`${API_BASE_URL}/auth/verify`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         if (res.ok) {
@@ -45,7 +46,7 @@ export default function ProfilePage() {
     if (!user) return;
 
     try {
-      const res = await fetch(`http://127.0.0.1:5000/api/users/${user.id}`, {
+      const res = await fetch(`${API_BASE_URL}/users/${user.id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -55,10 +56,10 @@ export default function ProfilePage() {
           name: user.name,
           description: user.description,
           tags: user.tags,
-          is_active: user.isActive,
+          isActive: user.isActive,
           links: user.links,
           team: user.team,
-          available_days: user.availableDays
+          availableDays: user.availableDays
         })
       });
 

@@ -38,6 +38,63 @@ def generate_token(user_id):
     }
     return jwt.encode(payload, os.getenv('SECRET_KEY', 'default-secret-key'), algorithm='HS256')
 
+def get_current_user():
+    auth_header = request.headers.get('Authorization')
+    if not auth_header or not auth_header.startswith('Bearer '):
+        return None, (jsonify({'error': 'Authorization required'}), 401)
+
+    token = auth_header.split(' ', 1)[1]
+    payload = jwt.decode(token, os.getenv('SECRET_KEY', 'default-secret-key'), algorithms=['HS256'])
+    user = User.query.get(payload['user_id'])
+    if not user:
+        return None, (jsonify({'error': 'User not found'}), 404)
+
+    return user, None
+
+def parse_list(value):
+    if value is None:
+        return []
+    if isinstance(value, list):
+        return [str(item).strip() for item in value if str(item).strip()]
+    if isinstance(value, str):
+        delimiter = ';' if ';' in value else ','
+        return [item.strip() for item in value.split(delimiter) if item.strip()]
+    return []
+
+def parse_links(value):
+    if isinstance(value, dict):
+        return value
+    return {}
+
+def update_user_fields(user, data):
+    field_map = {
+        'name': 'name',
+        'description': 'description',
+        'tags': 'tags',
+        'isActive': 'is_active',
+        'is_active': 'is_active',
+        'links': 'links',
+        'team': 'team',
+        'avatarUrl': 'avatar_url',
+        'avatar_url': 'avatar_url',
+        'availableDays': 'available_days',
+        'available_days': 'available_days',
+    }
+
+    for request_key, model_field in field_map.items():
+        if request_key not in data:
+            continue
+
+        value = data.get(request_key)
+        if model_field in {'tags', 'available_days'}:
+            value = parse_list(value)
+        elif model_field == 'links':
+            value = parse_links(value)
+        elif model_field == 'is_active':
+            value = bool(value)
+
+        setattr(user, model_field, value)
+
 @api.route('/auth/login', methods=['POST'])
 def login():
     email = request.json.get('email')
@@ -149,40 +206,18 @@ def get_user(user_id):
 
 @api.route('/users/<user_id>', methods=['PUT'])
 def update_user(user_id):
-    # Get the current user from the token
-    auth_header = request.headers.get('Authorization')
-    if not auth_header or not auth_header.startswith('Bearer '):
-        return jsonify({'error': 'Authorization required'}), 401
-    
     try:
-        token = auth_header.split(' ')[1]
-        payload = jwt.decode(token, os.getenv('SECRET_KEY', 'default-secret-key'), algorithms=['HS256'])
-        current_user = User.query.get(payload['user_id'])
+        current_user, error_response = get_current_user()
+        if error_response:
+            return error_response
         
         # Only allow users to edit their own profile unless they're an admin
         if not current_user.is_admin and current_user.id != user_id:
             return jsonify({'error': 'Unauthorized'}), 403
         
         user = User.query.get_or_404(user_id)
-        data = request.json
-        
-        # Update allowed fields
-        allowed_fields = [
-            'name', 'description', 'tags', 'is_active', 'links',
-            'team', 'avatar_url', 'available_days'
-        ]
-        
-        for field in allowed_fields:
-            if field in data:
-                # Convert camelCase to snake_case for some fields
-                if field == 'is_active':
-                    user.is_active = data.get('isActive', True)  # Default to True if not specified
-                elif field == 'available_days':
-                    setattr(user, field, data.get('availableDays'))
-                elif field == 'avatar_url':
-                    setattr(user, field, data.get('avatarUrl'))
-                else:
-                    setattr(user, field, data.get(field))
+        data = request.get_json(silent=True) or {}
+        update_user_fields(user, data)
         
         db.session.commit()
         return jsonify(user.to_dict())
@@ -197,20 +232,13 @@ def update_user(user_id):
 
 @api.route('/users/import', methods=['POST'])
 def import_users():
-    # Get the current user from the token
-    auth_header = request.headers.get('Authorization')
-    if not auth_header or not auth_header.startswith('Bearer '):
-        return jsonify({'error': 'Authorization required'}), 401
-    
     try:
-        token = auth_header.split(' ')[1]
-        payload = jwt.decode(token, os.getenv('SECRET_KEY', 'default-secret-key'), algorithms=['HS256'])
-        current_user = User.query.get(payload['user_id'])
-        
-        if not current_user:
-            return jsonify({'error': 'User not found'}), 404
+        current_user, error_response = get_current_user()
+        if error_response:
+            return error_response
 
-        data = request.json.get('data', [])
+        payload = request.get_json(silent=True) or {}
+        data = payload.get('data', [])
         if not data:
             return jsonify({'error': 'No data provided'}), 400
 
@@ -235,16 +263,8 @@ def import_users():
                 errors.append(f'Row {idx + 1}: Email {user_data.get("email")} already exists')
                 continue
 
-            # Process tags
-            tags = []
-            if user_data.get('tags'):
-                if isinstance(user_data['tags'], str):
-                    tags = [tag.strip() for tag in user_data['tags'].split(';') if tag.strip()]
-                elif isinstance(user_data['tags'], list):
-                    tags = [tag.strip() for tag in user_data['tags']]
-
             # For non-admin users, set some default values and restrictions
-            is_admin = current_user.is_admin and user_data.get('is_admin', False)
+            is_admin = current_user.is_admin and bool(user_data.get('is_admin') or user_data.get('isAdmin'))
             
             # Create new user
             try:
@@ -253,9 +273,10 @@ def import_users():
                     email=user_data.get('email'),
                     name=user_data.get('name'),
                     description=user_data.get('description', ''),
-                    tags=tags,
+                    tags=parse_list(user_data.get('tags')),
                     team=user_data.get('team', ''),
-                    links=user_data.get('links', {}),
+                    links=parse_links(user_data.get('links')),
+                    available_days=parse_list(user_data.get('available_days') or user_data.get('availableDays')),
                     is_active=True,
                     is_admin=is_admin
                 )
@@ -350,23 +371,68 @@ def google_auth():
     except Exception as e:
         return jsonify({'error': str(e)}), 500 
 
+@api.route('/auth/firebase', methods=['POST'])
+def firebase_auth():
+    try:
+        data = request.get_json(silent=True) or {}
+        firebase_token = data.get('idToken')
+        project_id = os.getenv('FIREBASE_PROJECT_ID')
+
+        if not firebase_token:
+            return jsonify({'error': 'Firebase ID token is required'}), 400
+        if not project_id:
+            return jsonify({'error': 'FIREBASE_PROJECT_ID is not configured'}), 500
+
+        decoded = id_token.verify_firebase_token(
+            firebase_token,
+            requests.Request(),
+            audience=project_id
+        )
+
+        email = decoded.get('email')
+        if not email:
+            return jsonify({'error': 'Firebase account does not include an email address'}), 400
+
+        name = decoded.get('name') or email.split('@')[0]
+        picture = decoded.get('picture')
+
+        user = User.query.filter_by(email=email).first()
+        if not user:
+            user = User(
+                id=str(uuid.uuid4()),
+                email=email,
+                name=name,
+                avatar_url=picture,
+                is_active=True
+            )
+            db.session.add(user)
+            db.session.commit()
+        elif picture and not user.avatar_url:
+            user.avatar_url = picture
+            db.session.commit()
+
+        token = generate_token(user.id)
+
+        return jsonify({
+            'token': token,
+            'user': user.to_dict()
+        })
+
+    except ValueError:
+        return jsonify({'error': 'Invalid Firebase token'}), 401
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500 
+
 @api.route('/users/delete', methods=['POST'])
 def delete_users():
-    # Get the current user from the token
-    auth_header = request.headers.get('Authorization')
-    if not auth_header or not auth_header.startswith('Bearer '):
-        return jsonify({'error': 'Authorization required'}), 401
-    
     try:
-        token = auth_header.split(' ')[1]
-        payload = jwt.decode(token, os.getenv('SECRET_KEY', 'default-secret-key'), algorithms=['HS256'])
-        current_user = User.query.get(payload['user_id'])
-        
-        if not current_user:
-            return jsonify({'error': 'User not found'}), 404
+        current_user, error_response = get_current_user()
+        if error_response:
+            return error_response
 
         # Get user IDs to delete from request
-        user_ids = request.json.get('userIds', [])
+        payload = request.get_json(silent=True) or {}
+        user_ids = payload.get('userIds', [])
         if not user_ids:
             return jsonify({'error': 'No user IDs provided'}), 400
 
@@ -417,11 +483,13 @@ def delete_users():
 
 @api.route('/users/<user_id>/toggle-admin', methods=['POST'])
 def toggle_admin(user_id):
-    # Only allow this in development environment
-    if os.getenv('FLASK_ENV') != 'development':
-        return jsonify({'error': 'This endpoint is only available in development mode'}), 403
-    
     try:
+        current_user, error_response = get_current_user()
+        if error_response:
+            return error_response
+        if not current_user.is_admin:
+            return jsonify({'error': 'Admin privileges required'}), 403
+
         user = User.query.get_or_404(user_id)
         user.is_admin = not user.is_admin
         db.session.commit()

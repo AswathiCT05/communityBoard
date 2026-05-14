@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useToast } from '@/components/ui/use-toast';
+import { API_BASE_URL } from '@/app/utils/api';
 
 export default function VerifyPage() {
   const router = useRouter();
@@ -20,7 +21,7 @@ export default function VerifyPage() {
           throw new Error('Invalid login link');
         }
 
-        const response = await fetch(`http://127.0.0.1:5000/api/auth/verify?token=${token}&email=${email}`);
+        const response = await fetch(`${API_BASE_URL}/auth/verify?token=${token}&email=${email}`);
         const data = await response.json();
 
         if (!response.ok) {

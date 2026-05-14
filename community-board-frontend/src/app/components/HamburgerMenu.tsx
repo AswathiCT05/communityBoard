@@ -9,6 +9,7 @@ interface HamburgerMenuProps {
   onShowCsvUpload: () => void;
   onLogout: () => void;
   onAdminToggle: () => void;
+  onLogin?: () => void;
 }
 
 export const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
@@ -19,8 +20,16 @@ export const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
   onShowCsvUpload,
   onLogout,
   onAdminToggle,
+  onLogin,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+
+  const handleLoginClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsOpen(false);
+    onLogin?.();
+  };
 
   return (
     <div style={{ position: 'relative' }}>
@@ -79,7 +88,9 @@ export const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
           />
           
           {/* Menu Items */}
-          <div style={{
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
             position: 'absolute',
             top: '100%',
             right: 0,
@@ -134,10 +145,7 @@ export const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
                       alignItems: 'center',
                       gap: '8px',
                       color: '#1a1a1a',
-                      fontSize: '13px',
-                      ':hover': {
-                        backgroundColor: '#F5F1E8'
-                      }
+                      fontSize: '13px'
                     }}
                   >
                     <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -246,7 +254,8 @@ export const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
               </>
             ) : (
               <button
-                onClick={() => setIsOpen(false)}
+                type="button"
+                onClick={handleLoginClick}
                 style={{
                   padding: '8px 12px',
                   width: '100%',

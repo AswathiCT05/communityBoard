@@ -1,7 +1,9 @@
 import axios from 'axios';
 
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:5000/api';
+
 const api = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:5000/api'
+  baseURL: API_BASE_URL
 });
 
 // Add token to requests if available
@@ -19,7 +21,9 @@ export const login = async (email: string) => {
 };
 
 export const verifyToken = async (token: string) => {
-  const response = await api.post('/auth/verify', { token });
+  const response = await api.get('/auth/verify', {
+    headers: { Authorization: `Bearer ${token}` }
+  });
   return response.data;
 };
 

@@ -1,6 +1,14 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { AuthProvider, signInWithPopup } from 'firebase/auth';
+import { API_BASE_URL } from '../utils/api';
+import {
+  facebookProvider,
+  firebaseAuth,
+  githubProvider,
+  googleProvider,
+} from '../lib/firebase';
 
 interface LoginModalProps {
   isOpen: boolean;
@@ -8,78 +16,38 @@ interface LoginModalProps {
   onLoginSuccess?: () => void;
 }
 
-declare global {
-  interface Window {
-    google?: {
-      accounts: {
-        id: {
-          initialize: (config: any) => void;
-          renderButton: (element: HTMLElement, config: any) => void;
-          prompt: () => void;
-        };
-      };
-    };
-  }
-}
-
 export function LoginModal({ isOpen, onClose, onLoginSuccess }: LoginModalProps) {
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    // Load Google Sign-In script
-    const script = document.createElement('script');
-    script.src = 'https://accounts.google.com/gsi/client';
-    script.async = true;
-    script.defer = true;
-    document.body.appendChild(script);
+  const handleFirebaseSignIn = async (provider: AuthProvider) => {
+    setLoading(true);
+    setError('');
 
-    script.onload = () => {
-      if (window.google) {
-        window.google.accounts.id.initialize({
-          client_id: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID,
-          callback: handleGoogleSignIn
-        });
-      }
-    };
-
-    return () => {
-      document.body.removeChild(script);
-    };
-  }, []);
-
-  useEffect(() => {
-    // Render Google Sign-In button when modal is opened
-    if (isOpen && window.google) {
-      const buttonContainer = document.getElementById('google-signin-button');
-      if (buttonContainer) {
-        window.google.accounts.id.renderButton(buttonContainer, {
-          theme: 'outline',
-          size: 'large',
-          width: '100%'
-        });
-      }
-    }
-  }, [isOpen]);
-
-  const handleGoogleSignIn = async (response: any) => {
     try {
-      const res = await fetch('http://127.0.0.1:5000/api/auth/google', {
+      const firebaseResult = await signInWithPopup(firebaseAuth, provider);
+      const idToken = await firebaseResult.user.getIdToken();
+
+      const res = await fetch(`${API_BASE_URL}/auth/firebase`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ credential: response.credential })
+        body: JSON.stringify({ idToken })
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to authenticate with Google');
+      if (!res.ok) throw new Error(data.error || 'Failed to authenticate');
 
       localStorage.setItem('authToken', data.token);
       localStorage.setItem('userEmail', data.user.email);
+      localStorage.setItem('user', JSON.stringify(data.user));
+      localStorage.setItem('isAdmin', JSON.stringify(data.user.isAdmin));
       onClose();
       onLoginSuccess?.();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to authenticate with Google');
+      setError(err instanceof Error ? err.message : 'Failed to authenticate');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -91,7 +59,7 @@ export function LoginModal({ isOpen, onClose, onLoginSuccess }: LoginModalProps)
     setError('');
 
     try {
-      const response = await fetch('http://127.0.0.1:5000/api/auth/login', {
+      const response = await fetch(`${API_BASE_URL}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),
@@ -152,11 +120,17 @@ export function LoginModal({ isOpen, onClose, onLoginSuccess }: LoginModalProps)
 
         <h2 style={{ marginBottom: '16px', fontSize: '20px' }}>Login to Community Board</h2>
 
-        {/* Google Sign-In Button */}
-        <div 
-          id="google-signin-button"
-          style={{ marginBottom: '20px' }}
-        ></div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '20px' }}>
+          <button type="button" disabled={loading} onClick={() => handleFirebaseSignIn(googleProvider)} style={socialButtonStyle}>
+            Continue with Google
+          </button>
+          <button type="button" disabled={loading} onClick={() => handleFirebaseSignIn(facebookProvider)} style={socialButtonStyle}>
+            Continue with Facebook
+          </button>
+          <button type="button" disabled={loading} onClick={() => handleFirebaseSignIn(githubProvider)} style={socialButtonStyle}>
+            Continue with GitHub
+          </button>
+        </div>
 
         <div style={{ 
           display: 'flex', 
@@ -215,4 +189,15 @@ export function LoginModal({ isOpen, onClose, onLoginSuccess }: LoginModalProps)
       </div>
     </div>
   );
-} 
+}
+
+const socialButtonStyle: React.CSSProperties = {
+  width: '100%',
+  padding: '10px',
+  backgroundColor: 'white',
+  color: '#1a1a1a',
+  border: '1px solid #ddd',
+  borderRadius: '4px',
+  cursor: 'pointer',
+  fontSize: '14px'
+};

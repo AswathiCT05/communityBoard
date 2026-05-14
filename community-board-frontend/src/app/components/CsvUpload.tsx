@@ -1,5 +1,6 @@
 import React, { useState, useCallback } from 'react';
 import Papa from 'papaparse';
+import { API_BASE_URL } from '../utils/api';
 
 interface CsvUploadProps {
   onUploadSuccess: () => void;
@@ -89,7 +90,7 @@ export function CsvUpload({ onUploadSuccess, isAdmin = false, onLoadingChange }:
 
           // Send to backend
           const token = localStorage.getItem('authToken');
-          const response = await fetch('http://127.0.0.1:5000/api/users/import', {
+          const response = await fetch(`${API_BASE_URL}/users/import`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',

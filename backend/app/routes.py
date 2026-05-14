@@ -33,7 +33,7 @@ def get_user(user_id):
 @api.route('/users/<user_id>', methods=['PUT'])
 def update_user(user_id):
     user = User.query.get_or_404(user_id)
-    data = request.json
+    data = request.get_json(silent=True) or {}
     
     # Update allowed fields
     allowed_fields = [
@@ -42,16 +42,13 @@ def update_user(user_id):
     ]
     
     for field in allowed_fields:
-        if field in data:
-            # Convert camelCase to snake_case for some fields
-            if field == 'is_active':
-                setattr(user, field, data.get('isActive'))
-            elif field == 'available_days':
-                setattr(user, field, data.get('availableDays'))
-            elif field == 'avatar_url':
-                setattr(user, field, data.get('avatarUrl'))
-            else:
-                setattr(user, field, data.get(field))
+        camel_field = {
+            'is_active': 'isActive',
+            'available_days': 'availableDays',
+            'avatar_url': 'avatarUrl'
+        }.get(field)
+        if field in data or camel_field in data:
+            setattr(user, field, data.get(field, data.get(camel_field)))
     
     try:
         db.session.commit()
@@ -62,7 +59,8 @@ def update_user(user_id):
 
 @api.route('/users/import', methods=['POST'])
 def import_users():
-    data = request.json.get('data', [])
+    payload = request.get_json(silent=True) or {}
+    data = payload.get('data', [])
     if not data:
         return jsonify({'error': 'No data provided'}), 400
 

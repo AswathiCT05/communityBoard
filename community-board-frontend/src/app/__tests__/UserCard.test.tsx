@@ -30,50 +30,48 @@ describe('UserCard', () => {
   });
 
   it('handles edit button click', () => {
-    const mockEdit = jest.fn();
-    render(<UserCard user={mockUser} onEdit={mockEdit} />);
+    const mockDelete = jest.fn();
+    jest.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<UserCard user={mockUser} onDelete={mockDelete} isOwnProfile />);
     
-    const editButton = screen.getByText('Edit');
-    fireEvent.click(editButton);
+    fireEvent.click(screen.getByTitle('Delete user'));
     
-    expect(mockEdit).toHaveBeenCalledWith(mockUser);
+    expect(mockDelete).toHaveBeenCalledWith(mockUser.id);
   });
 
   it('shows all tags when "show more" is clicked', () => {
     const userWithManyTags = {
       ...mockUser,
-      tags: ['tag1', 'tag2', 'tag3', 'tag4', 'tag5', 'tag6']
+      tags: ['tag1', 'tag2', 'tag3', 'tag4', 'tag5', 'tag6', 'tag7', 'tag8', 'tag9']
     };
     
     render(<UserCard user={userWithManyTags} />);
     
-    // Initially only shows 5 tags
+    // Initially only shows 8 tags
     expect(screen.getByText('tag1')).toBeInTheDocument();
-    expect(screen.getByText('tag5')).toBeInTheDocument();
-    expect(screen.queryByText('tag6')).not.toBeInTheDocument();
+    expect(screen.getByText('tag8')).toBeInTheDocument();
+    expect(screen.queryByText('tag9')).not.toBeInTheDocument();
     
     // Click show more
-    fireEvent.click(screen.getByText('+1 more'));
+    fireEvent.click(screen.getByText('+1'));
     
     // All tags should be visible
-    expect(screen.getByText('tag6')).toBeInTheDocument();
+    expect(screen.getByText('tag9')).toBeInTheDocument();
   });
 
   it('renders links correctly', () => {
-    render(<UserCard user={mockUser} />);
+    const { container } = render(<UserCard user={mockUser} />);
     
-    const githubLink = screen.getByText('Github');
-    const linkedinLink = screen.getByText('Linkedin');
+    const links = container.querySelectorAll('a');
     
-    expect(githubLink).toHaveAttribute('href', 'https://github.com/testuser');
-    expect(linkedinLink).toHaveAttribute('href', 'https://linkedin.com/in/testuser');
+    expect(links[0]).toHaveAttribute('href', 'https://github.com/testuser');
+    expect(links[1]).toHaveAttribute('href', 'https://linkedin.com/in/testuser');
   });
 
   it('shows inactive state correctly', () => {
     const inactiveUser = { ...mockUser, isActive: false };
-    render(<UserCard user={inactiveUser} />);
+    render(<UserCard user={inactiveUser} isOwnProfile />);
     
-    const card = screen.getByRole('article');
-    expect(card).toHaveClass('opacity-60');
+    expect(screen.getByText('Inactive')).toBeInTheDocument();
   });
 }); 

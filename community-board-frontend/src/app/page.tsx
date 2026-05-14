@@ -12,6 +12,7 @@ import { useRouter } from 'next/navigation';
 import { CsvUpload } from './components/CsvUpload';
 import LoadingSpinner from './components/LoadingSpinner';
 import { HamburgerMenu } from './components/HamburgerMenu';
+import { API_BASE_URL } from './utils/api';
 
 export default function Home() {
   const router = useRouter();
@@ -39,7 +40,7 @@ export default function Home() {
         const token = localStorage.getItem('authToken');
         const userEmail = localStorage.getItem('userEmail');
         if (token && userEmail) {
-          const res = await fetch(`http://127.0.0.1:5000/api/auth/verify?token=${token}&email=${userEmail}`);
+          const res = await fetch(`${API_BASE_URL}/auth/verify?token=${token}&email=${userEmail}`);
           if (res.ok) {
             const data = await res.json();
             setIsAuthenticated(true);
@@ -71,7 +72,7 @@ export default function Home() {
     const fetchUsers = async () => {
       setLoading(true);
       try {
-      const res = await fetch('http://127.0.0.1:5000/api/users');
+      const res = await fetch(`${API_BASE_URL}/users`);
         if (!res.ok) {
           throw new Error('Failed to fetch users');
         }
@@ -108,7 +109,7 @@ export default function Home() {
       Papa.parse(file, {
         complete: async (results: ParseResult<any>) => {
           try {
-            const response = await fetch('http://127.0.0.1:5000/api/users/import', {
+            const response = await fetch(`${API_BASE_URL}/users/import`, {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
@@ -132,7 +133,7 @@ export default function Home() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const res = await fetch('http://127.0.0.1:5000/api/auth/login', {
+      const res = await fetch(`${API_BASE_URL}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email })
@@ -151,7 +152,7 @@ export default function Home() {
       const token = localStorage.getItem('authToken');
       const userEmail = localStorage.getItem('userEmail');
       if (token && userEmail) {
-        const res = await fetch(`http://127.0.0.1:5000/api/auth/verify?token=${token}&email=${userEmail}`);
+        const res = await fetch(`${API_BASE_URL}/auth/verify?token=${token}&email=${userEmail}`);
         if (res.ok) {
           const data = await res.json();
           setIsAuthenticated(true);
@@ -204,7 +205,7 @@ export default function Home() {
 
     try {
       const token = localStorage.getItem('authToken');
-      const response = await fetch('http://127.0.0.1:5000/api/users/delete', {
+      const response = await fetch(`${API_BASE_URL}/users/delete`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -227,7 +228,7 @@ export default function Home() {
   const handleToggleAdmin = async (userId: string) => {
     try {
       const token = localStorage.getItem('authToken');
-      const response = await fetch(`http://127.0.0.1:5000/api/users/${userId}/toggle-admin`, {
+      const response = await fetch(`${API_BASE_URL}/users/${userId}/toggle-admin`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`
@@ -304,56 +305,65 @@ export default function Home() {
               color: '#1a1a1a'
             }}>Community Board</h1>
           </div>
-          <div>
-            {isAuthenticated ? (
-              <HamburgerMenu
-                isAuthenticated={isAuthenticated}
-                currentUser={currentUser}
-                isAdmin={isAdmin}
-                isAdminToggleLoading={isAdminToggleLoading}
-                onShowCsvUpload={() => setShowCsvUpload(true)}
-                onLogout={() => {
-                  localStorage.removeItem('authToken');
-                  setIsAuthenticated(false);
-                  setIsAdmin(false);
-                  setCurrentUser(null);
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            {!isAuthenticated && (
+              <button
+                type="button"
+                onClick={() => setShowLoginModal(true)}
+                style={{
+                  padding: '8px 14px',
+                  backgroundColor: '#1a1a1a',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: '4px',
+                  cursor: 'pointer',
+                  fontSize: '14px'
                 }}
-                onAdminToggle={async () => {
-                  if (isAdminToggleLoading || !currentUser) return;
-                  setIsAdminToggleLoading(true);
-                  try {
-                    const token = localStorage.getItem('authToken');
-                    const response = await fetch(`http://127.0.0.1:5000/api/users/${currentUser.id}/toggle-admin`, {
-                      method: 'POST',
-                      headers: {
-                        'Authorization': `Bearer ${token}`
-                      }
-                    });
-                    
-                    if (response.ok) {
-                      const data = await response.json();
-                      setIsAdmin(data.isAdmin);
-                      // Refresh the page to update UI
-                      window.location.reload();
-                    }
-                  } catch (error) {
-                    console.error('Error toggling admin status:', error);
-                  } finally {
-                    setIsAdminToggleLoading(false);
-                  }
-                }}
-              />
-            ) : (
-              <HamburgerMenu
-                isAuthenticated={isAuthenticated}
-                currentUser={null}
-                isAdmin={false}
-                isAdminToggleLoading={false}
-                onShowCsvUpload={() => {}}
-                onLogout={() => {}}
-                onAdminToggle={() => {}}
-              />
+              >
+                Login
+              </button>
             )}
+            <HamburgerMenu
+              isAuthenticated={isAuthenticated}
+              currentUser={isAuthenticated ? currentUser : null}
+              isAdmin={isAuthenticated ? isAdmin : false}
+              isAdminToggleLoading={isAuthenticated ? isAdminToggleLoading : false}
+              onShowCsvUpload={() => setShowCsvUpload(true)}
+              onLogout={() => {
+                localStorage.removeItem('authToken');
+                localStorage.removeItem('userEmail');
+                localStorage.removeItem('user');
+                localStorage.removeItem('isAdmin');
+                setIsAuthenticated(false);
+                setIsAdmin(false);
+                setCurrentUser(null);
+              }}
+              onAdminToggle={async () => {
+                if (!isAuthenticated || isAdminToggleLoading || !currentUser) return;
+                setIsAdminToggleLoading(true);
+                try {
+                  const token = localStorage.getItem('authToken');
+                  const response = await fetch(`${API_BASE_URL}/users/${currentUser.id}/toggle-admin`, {
+                    method: 'POST',
+                    headers: {
+                      'Authorization': `Bearer ${token}`
+                    }
+                  });
+                  
+                  if (response.ok) {
+                    const data = await response.json();
+                    setIsAdmin(data.isAdmin);
+                    // Refresh the page to update UI
+                    window.location.reload();
+                  }
+                } catch (error) {
+                  console.error('Error toggling admin status:', error);
+                } finally {
+                  setIsAdminToggleLoading(false);
+                }
+              }}
+              onLogin={() => setShowLoginModal(true)}
+            />
           </div>
         </div>
       </header>
@@ -640,16 +650,15 @@ export default function Home() {
               <div style={{
                 display: 'grid',
                 gridTemplateColumns: 'repeat(auto-fill, 200px)',
-                gap: '5px',
+                gap: '18px',
                 justifyContent: 'start',
-                padding: '5px'
+                padding: '10px'
               }}>
                 {filtered.map((user) => (
                   <div 
                     key={user.id} 
                     style={{
-                      height: '260px',
-                      margin: '5px'
+                      height: '260px'
                     }}
                   >
                     <UserCard 
